@@ -1,0 +1,97 @@
+syntax = "proto3";
+
+package agentrelay;
+
+option go_package = "github.com/ztna-system/proto/relay;relay";
+
+enum RelayStatus {
+  RELAY_STATUS_UNSPECIFIED = 0;
+  RELAY_STATUS_SUCCESS = 1;
+  RELAY_STATUS_FAILED = 2;
+}
+
+message RelayProtectRequest {
+  string command_id = 1;
+  string resource_id = 2;
+  string agent_id = 3;
+  uint32 port = 4;
+  string protocol = 5;
+  string interface_name = 6;
+}
+
+message RelayUnprotectRequest {
+  string command_id = 1;
+  string resource_id = 2;
+  string agent_id = 3;
+  uint32 port = 4;
+}
+
+message RelayCommandResult {
+  string command_id = 1;
+  RelayStatus status = 2;
+  string error_message = 3;
+  int64 timestamp = 4;
+}
+
+message RelayTcpOpen {
+  string connection_id = 1;
+  string target_host = 2;
+  uint32 target_port = 3;
+}
+
+message RelayTcpOpened {
+  string connection_id = 1;
+  bool success = 2;
+  string error_message = 3;
+}
+
+message RelayTcpData {
+  string connection_id = 1;
+  bytes data = 2;
+}
+
+message RelayTcpClose {
+  string connection_id = 1;
+  string reason = 2;
+}
+
+message RelayTunPacket {
+  bytes packet = 1;
+}
+
+message AgentHello {
+  string agent_id = 1;
+  string hostname = 2;
+  string version = 3;
+}
+
+message AgentHeartbeat {
+  int64 timestamp = 1;
+}
+
+message AgentToConnector {
+  oneof payload {
+    AgentHello hello = 1;
+    AgentHeartbeat heartbeat = 2;
+    RelayCommandResult command_result = 3;
+    RelayTcpOpened tcp_opened = 4;
+    RelayTcpData tcp_data = 5;
+    RelayTcpClose tcp_close = 6;
+    RelayTunPacket tun_packet = 7;
+  }
+}
+
+message ConnectorToAgent {
+  oneof payload {
+    RelayProtectRequest protect = 1;
+    RelayUnprotectRequest unprotect = 2;
+    RelayTcpOpen tcp_open = 3;
+    RelayTcpData tcp_data = 4;
+    RelayTcpClose tcp_close = 5;
+    RelayTunPacket tun_packet = 6;
+  }
+}
+
+service AgentRelayService {
+  rpc StreamAgent(stream AgentToConnector) returns (stream ConnectorToAgent);
+}

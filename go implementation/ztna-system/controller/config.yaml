@@ -1,0 +1,25 @@
+# ZTNA Controller Configuration
+
+server:
+  # Address to listen on
+  address: "0.0.0.0:50051"
+  
+  # mTLS certificate configuration
+  mtls:
+    ca_cert: "../certs/ca/ca.crt"
+    server_cert: "../certs/controller/controller.crt"
+    server_key: "../certs/controller/controller.key"
+
+database:
+  # SQLite database path
+  path: "./controller.db"
+
+logging:
+  # Log level: debug, info, warn, error
+  level: "info"
+  
+  # Log format: text, json
+  format: "text"
+  
+  # Log output: stdout, stderr, or file path
+  output: "stdout"

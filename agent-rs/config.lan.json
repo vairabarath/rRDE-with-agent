@@ -1,0 +1,27 @@
+  {
+    "controller": {
+      "address": "https://192.168.1.213:50051",
+      "server_name": "controller.local",
+      "tls": {
+        "ca_cert": "./certs/ca.crt",
+        "client_cert": "./certs/agent.crt",
+        "client_key": "./certs/agent.key"
+      }
+    },
+    "connector": {
+      "address": "https://192.168.1.213:9443",
+      "server_name": "connector.local",
+      "tls": {
+        "ca_cert": "./certs/ca.crt",
+        "client_cert": "./certs/agent.crt",
+        "client_key": "./certs/agent.key"
+      }
+    },
+    "agent": {
+      "agent_id": "agent-lan-1",
+      "hostname": "agent-lan-1",
+      "version": "0.1.0",
+      "tun_name": "ztna0",
+      "state_file": "./agent-rs-state.json"
+    }
+  }

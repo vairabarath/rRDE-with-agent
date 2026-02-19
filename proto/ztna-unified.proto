@@ -1,0 +1,254 @@
+syntax = "proto3";
+
+package ztna.v1;
+
+option go_package = "github.com/ztna-system/proto/ztna/v1;ztnav1";
+
+// ---------------------------------------------------------------------------
+// Shared Enums
+// ---------------------------------------------------------------------------
+
+enum RegistrationStatus {
+  REGISTRATION_STATUS_UNSPECIFIED = 0;
+  REGISTRATION_STATUS_REGISTERED = 1;
+  REGISTRATION_STATUS_REJECTED = 2;
+}
+
+enum ComponentHealth {
+  COMPONENT_HEALTH_UNSPECIFIED = 0;
+  COMPONENT_HEALTH_ONLINE = 1;
+  COMPONENT_HEALTH_DEGRADED = 2;
+  COMPONENT_HEALTH_OFFLINE = 3;
+}
+
+enum ScanStatus {
+  SCAN_STATUS_UNSPECIFIED = 0;
+  SCAN_STATUS_PENDING = 1;
+  SCAN_STATUS_RUNNING = 2;
+  SCAN_STATUS_COMPLETED = 3;
+  SCAN_STATUS_FAILED = 4;
+}
+
+enum ResourceStatus {
+  RESOURCE_STATUS_UNSPECIFIED = 0;
+  RESOURCE_STATUS_DISCOVERED = 1;
+  RESOURCE_STATUS_PROTECT_PENDING = 2;
+  RESOURCE_STATUS_PROTECTED = 3;
+  RESOURCE_STATUS_UNPROTECT_PENDING = 4;
+  RESOURCE_STATUS_ERROR = 5;
+}
+
+enum CommandType {
+  COMMAND_TYPE_UNSPECIFIED = 0;
+  COMMAND_TYPE_PING = 1;
+  COMMAND_TYPE_SCAN = 2;
+  COMMAND_TYPE_PROTECT = 3;
+  COMMAND_TYPE_UNPROTECT = 4;
+  COMMAND_TYPE_SHUTDOWN = 5;
+}
+
+enum CommandStatus {
+  COMMAND_STATUS_UNSPECIFIED = 0;
+  COMMAND_STATUS_QUEUED = 1;
+  COMMAND_STATUS_SENT = 2;
+  COMMAND_STATUS_ACKED = 3;
+  COMMAND_STATUS_IN_PROGRESS = 4;
+  COMMAND_STATUS_SUCCESS = 5;
+  COMMAND_STATUS_FAILED = 6;
+  COMMAND_STATUS_TIMEOUT = 7;
+}
+
+enum Protocol {
+  PROTOCOL_UNSPECIFIED = 0;
+  PROTOCOL_TCP = 1;
+  PROTOCOL_UDP = 2;
+  PROTOCOL_BOTH = 3;
+}
+
+// ---------------------------------------------------------------------------
+// Enrollment Service (certificate bootstrap + registration handshake)
+// ---------------------------------------------------------------------------
+
+service EnrollmentService {
+  // Connector or agent submits a CSR and receives a signed cert.
+  rpc IssueCertificate(CertificateIssueRequest) returns (CertificateIssueResponse);
+
+  // Optional renewal endpoint; can share logic with IssueCertificate.
+  rpc RenewCertificate(CertificateRenewRequest) returns (CertificateIssueResponse);
+}
+
+message CertificateIssueRequest {
+  string role = 1; // connector, agent
+  string node_id = 2; // connector_id or agent_id
+  string csr_pem = 3;
+  string requested_cn = 4;
+  repeated string requested_sans = 5;
+  map<string, string> metadata = 6;
+}
+
+message CertificateRenewRequest {
+  string role = 1;
+  string node_id = 2;
+  string csr_pem = 3;
+}
+
+message CertificateIssueResponse {
+  RegistrationStatus status = 1;
+  string error_message = 2;
+  string cert_pem = 3;
+  string ca_chain_pem = 4;
+  int64 not_before_unix = 5;
+  int64 not_after_unix = 6;
+}
+
+// ---------------------------------------------------------------------------
+// Controller <-> Connector stream
+// ---------------------------------------------------------------------------
+
+service ControllerConnectorService {
+  rpc StreamConnector(stream ConnectorToController) returns (stream ControllerToConnector);
+}
+
+message ConnectorHello {
+  string connector_id = 1;
+  string version = 2;
+  repeated string capabilities = 3;
+  map<string, string> labels = 4;
+}
+
+message ConnectorHeartbeat {
+  int64 timestamp = 1;
+  ComponentHealth health = 2;
+}
+
+message ScanCommand {
+  string command_id = 1;
+  string scan_id = 2;
+  repeated string cidrs = 3;
+  repeated uint32 ports = 4;
+  uint32 max_hosts = 5;
+  uint32 timeout_sec = 6;
+  uint32 rate_limit = 7;
+}
+
+message ScanResultItem {
+  string resource_id = 1;
+  string ip = 2;
+  uint32 port = 3;
+  Protocol protocol = 4;
+  string connector_id = 5;
+  ResourceStatus status = 6;
+}
+
+message ScanReport {
+  string command_id = 1;
+  string scan_id = 2;
+  int64 finished_at = 3;
+  ScanStatus status = 4;
+  string error_message = 5;
+  repeated ScanResultItem resources = 6;
+}
+
+message ProtectCommand {
+  string command_id = 1;
+  string policy_id = 2;
+  string resource_id = 3;
+  string agent_id = 4;
+  uint32 port = 5;
+  Protocol protocol = 6;
+  string interface_name = 7; // "all", "eth0", ...
+}
+
+message UnprotectCommand {
+  string command_id = 1;
+  string policy_id = 2;
+  string resource_id = 3;
+  string agent_id = 4;
+  uint32 port = 5;
+}
+
+message ConnectorAck {
+  string command_id = 1;
+  CommandStatus status = 2; // ACKED, FAILED
+  string error_message = 3;
+  int64 timestamp = 4;
+}
+
+message CommandResult {
+  string command_id = 1;
+  string policy_id = 2;
+  string resource_id = 3;
+  string agent_id = 4;
+  CommandType type = 5;
+  CommandStatus status = 6; // SUCCESS, FAILED, TIMEOUT
+  string error_message = 7;
+  int64 timestamp = 8;
+  map<string, string> details = 9;
+}
+
+message ConnectorToController {
+  oneof payload {
+    ConnectorHello hello = 1;
+    ConnectorHeartbeat heartbeat = 2;
+    ScanReport scan_report = 3;
+    ConnectorAck ack = 4;
+    CommandResult command_result = 5;
+  }
+}
+
+message ControllerToConnector {
+  oneof payload {
+    ScanCommand scan_command = 1;
+    ProtectCommand protect_command = 2;
+    UnprotectCommand unprotect_command = 3;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Connector <-> Agent stream
+// ---------------------------------------------------------------------------
+
+service ConnectorAgentService {
+  rpc StreamAgent(stream AgentToConnector) returns (stream ConnectorToAgent);
+}
+
+message AgentHello {
+  string agent_id = 1;
+  string hostname = 2;
+  string ip_address = 3;
+  string os = 4;
+  string version = 5;
+  repeated string capabilities = 6;
+}
+
+message AgentHeartbeat {
+  int64 timestamp = 1;
+  ComponentHealth health = 2;
+  repeated uint32 protected_ports = 3;
+}
+
+message AgentCommandResult {
+  string command_id = 1;
+  string policy_id = 2;
+  string resource_id = 3;
+  CommandType type = 4;
+  CommandStatus status = 5;
+  string error_message = 6;
+  int64 timestamp = 7;
+  map<string, string> details = 8;
+}
+
+message AgentToConnector {
+  oneof payload {
+    AgentHello hello = 1;
+    AgentHeartbeat heartbeat = 2;
+    AgentCommandResult command_result = 3;
+  }
+}
+
+message ConnectorToAgent {
+  oneof payload {
+    ProtectCommand protect_command = 1;
+    UnprotectCommand unprotect_command = 2;
+  }
+}

@@ -1,0 +1,26 @@
+# Build/cache artifacts
+**/target/
+**/node_modules/
+.tmp/
+dist/
+bin/
+
+# Runtime/generated files
+*.log
+*.db
+*.db-shm
+*.db-wal
+agent-rs-state.json
+controller/controller.db
+controller/controller.db-shm
+controller/controller.db-wal
+
+# Secrets and local cert material
+*.key
+agent-rs/certs/
+connector/certs/
+certs/ca/ca.key
+certs/controller/controller.key
+certs/agent.key
+controller/.workspace-pruned-backup-*/
+

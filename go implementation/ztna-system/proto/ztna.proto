@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package ztna;
+
+option go_package = "github.com/ztna-system/proto;ztna";
+
+// ZTNAService defines the gRPC service for controller-agent communication
+service ZTNAService {
+  // RegisterAgent is called when an agent first connects
+  rpc RegisterAgent(AgentInfo) returns (AgentRegistration);
+  
+  // StreamCommands establishes a bidirectional stream for real-time communication
+  // Controller pushes commands to agent, agent sends status updates
+  rpc StreamCommands(stream CommandResponse) returns (stream Command);
+  
+  // ReportStatus allows agent to send periodic status updates
+  rpc ReportStatus(AgentStatus) returns (Acknowledgement);
+}
+
+// AgentInfo contains metadata about the agent
+message AgentInfo {
+  string hostname = 1;          // Machine hostname
+  string ip_address = 2;        // Primary IP address
+  string os = 3;                // Operating system (linux, windows, darwin)
+  string version = 4;           // Agent version
+  repeated string capabilities = 5; // What the agent can do (tcp_firewall, udp_firewall, tun_support)
+}
+
+// AgentRegistration is the response after successful registration
+message AgentRegistration {
+  string agent_id = 1;          // Unique UUID for this agent
+  RegistrationStatus status = 2; // REGISTERED or REJECTED
+  string error_message = 3;     // Error details if rejected
+  int32 poll_interval = 4;      // Heartbeat interval in seconds
+}
+
+enum RegistrationStatus {
+  REGISTERED = 0;
+  REJECTED = 1;
+}
+
+// Command is sent from controller to agent
+message Command {
+  string command_id = 1;        // Unique UUID for this command
+  CommandType type = 2;         // Type of command
+  int64 timestamp = 3;          // Unix timestamp when command was created
+  
+  // One of these will be populated based on type
+  ProtectRequest protect = 10;
+  UnprotectRequest unprotect = 11;
+}
+
+enum CommandType {
+  PING = 0;                     // Simple connectivity test
+  PROTECT = 1;                  // Protect a resource
+  UNPROTECT = 2;                // Remove protection
+  SHUTDOWN = 3;                 // Graceful agent shutdown
+}
+
+// ProtectRequest asks agent to protect a port
+message ProtectRequest {
+  int32 port = 1;               // Port number to protect
+  Protocol protocol = 2;        // TCP, UDP, or BOTH
+  string interface = 3;         // Network interface (all, eth0, etc.)
+}
+
+// UnprotectRequest asks agent to remove protection
+message UnprotectRequest {
+  int32 port = 1;               // Port number to unprotect
+}
+
+enum Protocol {
+  TCP = 0;
+  UDP = 1;
+  BOTH = 2;
+}
+
+// CommandResponse is sent from agent to controller
+message CommandResponse {
+  string command_id = 1;        // Echo back the command_id
+  CommandStatus status = 2;     // Result status
+  string error_message = 3;     // Error details if failed
+  int64 timestamp = 4;          // Unix timestamp of response
+  map<string, string> details = 5; // Additional details (e.g., "protected_ports": "5173,8080")
+}
+
+enum CommandStatus {
+  SUCCESS = 0;
+  FAILED = 1;
+  IN_PROGRESS = 2;
+}
+
+// AgentStatus contains agent health information
+message AgentStatus {
+  string agent_id = 1;          // Agent UUID
+  AgentHealthStatus status = 2; // Health status
+  repeated int32 protected_ports = 3; // Currently protected ports
+  int64 uptime = 4;             // Uptime in seconds
+  string last_error = 5;        // Most recent error message
+  int64 timestamp = 6;          // Unix timestamp
+}
+
+enum AgentHealthStatus {
+  ONLINE = 0;
+  DEGRADED = 1;
+  OFFLINE = 2;
+}
+
+// Acknowledgement is a simple ACK response
+message Acknowledgement {
+  bool success = 1;
+  string message = 2;
+}

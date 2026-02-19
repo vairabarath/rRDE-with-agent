@@ -1,0 +1,85 @@
+syntax = "proto3";
+
+package controlplane;
+
+option go_package = "github.com/ztna-system/proto/controlplane;controlplane";
+
+message ConnectorHello {
+  string connector_id = 1;
+  string version = 2;
+}
+
+message Heartbeat {
+  int64 timestamp = 1;
+}
+
+message ScanReport {
+  string command_id = 1;
+  int64 finished_at = 2;
+  repeated DiscoveredResource resources = 3;
+}
+
+message DiscoveredResource {
+  string ip = 1;
+  uint32 port = 2;
+  string protocol = 3;
+}
+
+enum RelayCommandStatus {
+  RELAY_COMMAND_STATUS_UNSPECIFIED = 0;
+  RELAY_COMMAND_STATUS_SUCCESS = 1;
+  RELAY_COMMAND_STATUS_FAILED = 2;
+}
+
+message CommandResult {
+  string command_id = 1;
+  RelayCommandStatus status = 2;
+  string error_message = 3;
+  int64 timestamp = 4;
+}
+
+message ConnectorToController {
+  oneof payload {
+    ConnectorHello hello = 1;
+    Heartbeat heartbeat = 2;
+    ScanReport report = 3;
+    CommandResult command_result = 4;
+  }
+}
+
+message ScanCommand {
+  string command_id = 1;
+  repeated string cidrs = 2;
+  repeated uint32 ports = 3;
+  uint32 max_hosts = 4;
+  uint32 timeout_sec = 5;
+  uint32 rate_limit = 6;
+}
+
+message ProtectCommand {
+  string command_id = 1;
+  string agent_id = 2;
+  string resource_id = 3;
+  uint32 port = 4;
+  string protocol = 5;
+  string interface_name = 6;
+}
+
+message UnprotectCommand {
+  string command_id = 1;
+  string agent_id = 2;
+  string resource_id = 3;
+  uint32 port = 4;
+}
+
+message ControllerToConnector {
+  oneof payload {
+    ScanCommand scan = 1;
+    ProtectCommand protect = 2;
+    UnprotectCommand unprotect = 3;
+  }
+}
+
+service ControlPlane {
+  rpc Stream(stream ConnectorToController) returns (stream ControllerToConnector);
+}
